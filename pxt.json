@@ -1,0 +1,52 @@
+{
+    "name": "bitstorm",
+    "description": "Binary reflex game for the Calliope mini 3 with GameKit: flip four bits, hit the matching data packet and protect the core.",
+    "license": "MIT",
+    "dependencies": {
+        "device": "*",
+        "settings": "*",
+        "hw---n3": "*"
+    },
+    "files": [
+        "game-config.ts",
+        "core-config.ts",
+        "core-rng.ts",
+        "core-input.ts",
+        "core-i18n.ts",
+        "core-save.ts",
+        "core-audio.ts",
+        "core-text.ts",
+        "core-tutorial.ts",
+        "core-flow.ts",
+        "texts.ts",
+        "config.ts",
+        "art.ts",
+        "sound.ts",
+        "game-save.ts",
+        "waves.ts",
+        "rules.ts",
+        "game.ts",
+        "hud.ts",
+        "cinema.ts",
+        "screens.ts",
+        "game-tutorial.ts",
+        "main.ts",
+        "README.md"
+    ],
+    "testFiles": [],
+    "targetVersions": {
+        "branch": "master",
+        "tag": "v4.2.1",
+        "target": "4.2.1",
+        "pxt": "13.2.1"
+    },
+    "preferredEditor": "tsprj",
+    "screenSize": {
+        "width": 160,
+        "height": 120
+    },
+    "palette": [
+        "#000000", "#ffffff", "#35e07a", "#148a46", "#f5e04b", "#0f2a1c", "#7df0a8", "#ff3b4a",
+        "#9aa3b5", "#4a5570", "#06160e", "#0d3321", "#9dffc8", "#b8ff5c", "#2a1440", "#06080f"
+    ]
+}
