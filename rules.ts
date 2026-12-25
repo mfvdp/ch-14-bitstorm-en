@@ -607,7 +607,7 @@ namespace Rules {
         // only while a target can be seen
         if (windowN > 0 && windowHold == 0 && (firewallOn || visibleCount() > 0)) {
             windowRest += ms * speedPct
-            const d = (windowRest / 100) | 0
+            const d = Math.idiv(windowRest, 100)
             windowRest -= d * 100; windowN -= d
             if (windowN <= 0) { windowN = 0; comboN = 0; tierN = 0 }    // silent
         }
@@ -629,7 +629,7 @@ namespace Rules {
         }
         // packets sink (held packets stop at their hold y and keep blinking in the warning zone)
         const visq = visY * Q, warnq = warnY * Q,
-            leakq = leakY * Q, f10 = ms * speedPct / 10
+            leakq = leakY * Q, f10 = Math.idiv(ms * speedPct, 10)
         for (let i = 0; i < N; i++) {
             const t = pType[i]
             if (t == Packet.None) continue
@@ -655,7 +655,7 @@ namespace Rules {
         }
         // the firewall sinks; a probe every 4 s (slowed down like the sinking)
         if (firewallOn) {
-            firewallYq += (firewallSpeed10 * f10 / 10) | 0
+            firewallYq += Math.idiv(firewallSpeed10 * f10, 10)
             if (firewallYq >= leakq) {
                 ev(EV_FIREWALL_LEAK, 0, 0, 0)
                 reshuffle()
@@ -769,14 +769,17 @@ namespace Rules {
     export function packetValue(i: number): number { return pVal[i] }
     export function packetAux(i: number): number { return pAux[i] }
     export function packetLane(i: number): number { return pLane[i] }
-    export function packetY(i: number): number { return Math.floor(pYq[i] / Q) }        // px
+    // pixels, rounded down (also above the screen, where y is negative). Math.idiv stays a whole number; a / b would
+    // put a new number into the memory for every packet in every frame
+    function toPx(q: number): number { return Math.idiv(q + 100 * Q, Q) - 100 }
+    export function packetY(i: number): number { return toPx(pYq[i]) }
     export function packetHits(i: number): number { return pHits[i] }
     export function packetWarn(i: number): boolean { return (pFlags[i] & F_WARN) != 0 }
     export function packetAlive(i: number): boolean { return pType[i] != Packet.None }
     // firewall probe
     export function packetProbe(i: number): boolean { return (pFlags[i] & F_PROBE) != 0 }
     export function firewallActive(): boolean { return firewallOn }
-    export function firewallY(): number { return Math.floor(firewallYq / Q) }
+    export function firewallY(): number { return toPx(firewallYq) }
     export function stoneCount(): number { return stonesN }
     export function firewallLayer(): number { return layerN }
     export function stoneAlive(i: number): boolean { return sAlive[i] != 0 }

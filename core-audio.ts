@@ -37,8 +37,54 @@ namespace Audio {
     // music.stopAllSounds() that does the work. The template never starts melodies, songs or sounds that repeat,
     // so the rest of stopAllSounds had nothing to stop, but calling it pulled the whole music player
     // into the program (about 14.7 KB).
+    // On the Calliope mini only the emergency brake in toMixer may call it: right after a stop the mixer has nothing
+    // to play and hands the sound output an empty block. The output can then stand still until the next restart, and
+    // every further sound stays in memory until it is full and the game crashes.
     //% shim=music::stopPlaying
     function mixerStop(): void { }
+
+    // Memory report: how often the memory was tidied up (byte 0), its size (byte 8), free bytes (byte 12).
+    // There is no report in the simulator (null).
+    //% shim=pxt::getGCStats
+    function memInfo(): Buffer { return null }
+
+    const live: Buffer[] = []                   // sounds given to the mixer that may still be playing
+    const liveEnd: number[] = []                // the time when each of them is over
+    let guardRun = 0                            // tidy-up count at the last emergency brake (0: none yet)
+
+    // Gives a buffer to the mixer. The mixer reads it while the sound plays, and cut() writes into it: never pass a
+    // buffer that is needed again. Emergency brake: if less than 1/8 of the memory is free, it stops the mixer
+    // (at most once per tidy-up).
+    function toMixer(b: Buffer): void {
+        const now = control.millis()
+        for (let i = live.length - 1; i >= 0; i--)
+            if (liveEnd[i] <= now) { live.removeAt(i); liveEnd.removeAt(i) }
+        const m = memInfo()
+        if (m && m.getNumber(NumberFormat.UInt32LE, 12) * 8 < m.getNumber(NumberFormat.UInt32LE, 8)) {
+            const run = m.getNumber(NumberFormat.UInt32LE, 0)
+            if (run != guardRun) { guardRun = run; mixerStop() }
+        }
+        let ms = 50
+        for (let o = 0; o < b.length; o += 12) ms += b.getNumber(NumberFormat.UInt16LE, o + 4)
+        live.push(b)
+        liveEnd.push(now + ms)
+        music.playInstructions(0, b)
+    }
+
+    // Makes every running sound silent without stopping the mixer: wave 0 is silence, and with 1 ms the later steps
+    // are over at once. The simulator plays from a copy of the buffer, so there (no memory report) the mixer is
+    // stopped instead.
+    function cut(): void {
+        if (!memInfo()) mixerStop()
+        while (live.length) {
+            const b = live.pop()
+            liveEnd.pop()
+            for (let o = 0; o < b.length; o += 12) {
+                b.setNumber(NumberFormat.UInt8LE, o, 0)
+                b.setNumber(NumberFormat.UInt16LE, o + 4, 1)
+            }
+        }
+    }
 
     // ---- Volume ----
     // Reads "#volume" (if it is missing: level 3 = 192, nothing is written; other values are rounded to the
@@ -145,15 +191,15 @@ namespace Audio {
     }
 
     // Plays an effect if its priority is at least the priority of the running one, or if that one is over.
-    // Only one sound at a time: a running effect or jingle is stopped (mixerStop) before the new one starts;
+    // Only one sound at a time: a running effect or jingle is made silent (cut) before the new one starts;
     // during the intro music, effects are only mixed in, so the music is never cut off.
     export function play(id: number): void {
         if (levelIndex == 0 || id < 0 || id >= fxBuf.length || !fxBuf[id]) return
         const now = control.millis()
         const busy = now < busyUntil
         if (busy && fxPrio[id] < busyPrio) return
-        if (busy && !scoreRunning) mixerStop()
-        music.playInstructions(0, fxBuf[id])
+        if (busy && !scoreRunning) cut()
+        toMixer(fxBuf[id].slice(0))
         busyUntil = now + fxMs[id]
         busyPrio = fxPrio[id]
     }
@@ -251,21 +297,21 @@ namespace Audio {
             const o = nextNote * NOTE_BYTES
             const at = score.getNumber(NumberFormat.UInt16LE, o)
             if (at > t) break
-            if (t - at <= Core.SCORE_SKIP_LATE_MS) music.playInstructions(0, noteBuffer(o, peak))
+            if (t - at <= Core.SCORE_SKIP_LATE_MS) toMixer(noteBuffer(o, peak))
             nextNote++
         }
     }
 
     export function scoreNotes(): number { return scoreCount }
 
-    // Stops all sounds of the mixer and ends the intro music (frees its buffer).
+    // Makes all sounds silent and ends the intro music (frees its buffer).
     export function stopAll(): void {
         scoreRunning = false
         score = null
         scoreCount = 0
         nextNote = 0
         busyUntil = 0
-        mixerStop()
+        cut()
     }
 
     // ---- Jingles (one buffer each; any effect cuts them off) ----
@@ -289,7 +335,7 @@ namespace Audio {
         put(b, n++, SINE, C7, 40, hold, 0, C7)
         put(b, n++, SQUARE, G6, 60, 0, 0, G6)
         put(b, n++, SQUARE, G6, 120, Math.idiv(peak * 4, 5), 0, G6)
-        music.playInstructions(0, b.slice(0, n * 12))
+        toMixer(b.slice(0, n * 12))
         busyUntil = control.millis() + 1020
         busyPrio = 0
     }
@@ -298,7 +344,7 @@ namespace Audio {
     // Without an argument: a simple rising tune. Each game should pass its own tune.
     export function titleMotif(hzs?: number[], beatMs?: number): void {
         if (scoreRunning) { scoreRunning = false; score = null }
-        mixerStop()
+        cut()
         if (levelIndex == 0) return
         if (!hzs || hzs.length == 0) hzs = [C6, E6, G6, 0, E6, G6, C7]
         const beat = beatMs && beatMs >= 120 ? beatMs : 600
@@ -314,7 +360,7 @@ namespace Audio {
             put(b, n++, SINE, hz || E6, (last ? beat + 200 : beat) - 55, v, hold, hz || E6)
             put(b, n++, SINE, hz || E6, 40, hold, 0, hz || E6)
         }
-        music.playInstructions(0, b)
+        toMixer(b)
         busyUntil = control.millis() + beat * hzs.length + 200
         busyPrio = 0
     }
